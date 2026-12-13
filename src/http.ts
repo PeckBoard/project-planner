@@ -7,7 +7,7 @@
 // the folder-relative path of a git repo ('.' = the folder root).
 
 import { htmlResponse, jsonResponse, errMsg, textResponse } from "./verdict";
-import { MERMAID_JS, PAGE } from "./page";
+import { MERMAID_DATA_JS, PAGE } from "./page";
 import { answer, back, pageState, repoList, requireFolder, reset, start } from "./planner";
 
 const PAGE_PATH = "/plugin-api/v1/project-planner";
@@ -52,7 +52,7 @@ export function serveHttp(payload: any): string {
     return htmlResponse(200, PAGE);
   }
   if (up(payload?.method) === "GET" && str(payload?.path) === MERMAID_PATH) {
-    return textResponse(200, "text/javascript; charset=utf-8", MERMAID_JS);
+    return textResponse(200, "text/javascript; charset=utf-8", MERMAID_DATA_JS);
   }
   return htmlResponse(404, "<!doctype html><title>Not found</title><p>Not found.</p>");
 }

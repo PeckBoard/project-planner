@@ -12,6 +12,8 @@ import {
   setHandlers,
 } from "./fakeHost";
 import { handle } from "../src/index";
+import { readFileSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
 
 const FOLDER = "f-1";
 
@@ -120,7 +122,7 @@ describe("handle", () => {
     expect(r.body).toContain("/plugin-api/v1/project-planner/mermaid.js");
   });
 
-  it("serves the bundled mermaid build", () => {
+  it("serves the compressed mermaid build, which inflates to the published file", () => {
     const r = http(
       "http.request.before",
       "GET",
@@ -128,8 +130,27 @@ describe("handle", () => {
     );
     expect(r.status).toBe(200);
     expect(r.ct).toMatch(/^text\/javascript/);
-    expect(r.body.length).toBeGreaterThan(1_000_000);
+    const m = /^window\.__plannerMermaidDeflated=("[A-Za-z0-9+/=]+");\n$/.exec(
+      r.body,
+    );
+    expect(m).not.toBeNull();
+    const inflated = inflateRawSync(Buffer.from(JSON.parse(m![1]), "base64"));
+    const published = readFileSync(
+      new URL("../node_modules/mermaid/dist/mermaid.min.js", import.meta.url),
+    );
+    expect(inflated.equals(published)).toBe(true);
+    expect(r.body.length).toBeLessThan(published.length / 2);
     expect(hostCalls).toEqual([]);
+  });
+
+  it("the page inflates mermaid in the browser, never from a CDN", () => {
+    const r = http(
+      "http.request.before",
+      "GET",
+      "/plugin-api/v1/project-planner",
+    );
+    expect(r.body).toContain('DecompressionStream("deflate-raw")');
+    expect(r.body).toContain("__plannerMermaidDeflated");
   });
 
   it("answers 404 for other public paths", () => {

@@ -93,7 +93,43 @@ const ICON_CHECK = '<path d="M20 6 9 17l-5-5"/>';
 
 // ── mermaid (best effort, served by this plugin; styled text fallback) ───────
 // Peckboard's plugin-page CSP allows only same-origin loads, so mermaid's
-// browser build is bundled into the plugin and served next to the page.
+// browser build is bundled into the plugin and served next to the page —
+// deflate-compressed, because every byte the plugin embeds costs about four
+// in its component. `mermaid.js` only sets `window.__plannerMermaidDeflated`
+// (base64); the page inflates it with the browser's DecompressionStream and
+// runs it from a blob URL. Without DecompressionStream the diagrams stay in
+// their text form.
+
+const MERMAID_DATA = "/plugin-api/v1/project-planner/mermaid.js";
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("could not load " + src));
+    document.head.appendChild(s);
+  });
+}
+
+async function loadMermaid() {
+  if (typeof DecompressionStream !== "function") throw new Error("no DecompressionStream");
+  await loadScript(MERMAID_DATA);
+  const bin = atob(window.__plannerMermaidDeflated || "");
+  delete window.__plannerMermaidDeflated;
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const code = await new Response(
+    new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")),
+  ).text();
+  const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  try {
+    await loadScript(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  if (!window.mermaid) throw new Error("mermaid did not load");
+}
 
 let mermaidState = "unloaded"; // unloaded | loading | ready | failed
 const mermaidWaiters = [];
@@ -103,26 +139,21 @@ function withMermaid(cb) {
   mermaidWaiters.push(cb);
   if (mermaidState === "loading") return;
   mermaidState = "loading";
-  const s = document.createElement("script");
-  s.src = "/plugin-api/v1/project-planner/mermaid.js";
-  s.onload = () => {
-    try {
+  loadMermaid()
+    .then(() => {
       window.mermaid.initialize({
         startOnLoad: false,
         securityLevel: "strict",
         theme: document.documentElement.dataset.theme === "dark" ? "dark" : "neutral",
       });
       mermaidState = "ready";
-    } catch (_e) {
+    })
+    .catch(() => {
       mermaidState = "failed";
-    }
-    mermaidWaiters.splice(0).forEach((w) => w(mermaidState === "ready" ? window.mermaid : null));
-  };
-  s.onerror = () => {
-    mermaidState = "failed";
-    mermaidWaiters.splice(0).forEach((w) => w(null));
-  };
-  document.head.appendChild(s);
+    })
+    .then(() => {
+      mermaidWaiters.splice(0).forEach((w) => w(mermaidState === "ready" ? window.mermaid : null));
+    });
 }
 
 let diagramSeq = 0;

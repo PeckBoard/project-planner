@@ -96,9 +96,12 @@ The session's system prompt (`src/prompt.ts`) pins:
 - Authed routes: `GET repos`, `GET state`, `POST start`, `POST answer`,
   `POST back`, `POST reset` under `/api/plugin-ui/project-planner/`.
 - Diagrams: the slide's optional mermaid source renders with mermaid's
-  browser build, bundled into the component and served at
-  `/plugin-api/v1/project-planner/mermaid.js` (Peckboard's plugin-page CSP
-  allows only same-origin loads); a styled text block shows until it loads.
+  browser build, bundled into the component raw-DEFLATE-compressed and served
+  at `/plugin-api/v1/project-planner/mermaid.js` (Peckboard's plugin-page CSP
+  allows only same-origin loads); the page inflates it with the browser's
+  `DecompressionStream` and shows a styled text block until it is ready (or
+  for good, in a browser without `DecompressionStream`). Compressed because
+  every byte embedded in a QuickJS component costs about four in its size.
 
 ## Capabilities
 

@@ -5,15 +5,28 @@
 // The page arrives in the component as string constants, so every asset is
 // served by the plugin itself (Peckboard's plugin-page CSP allows only
 // same-origin loads):
-//   PAGE_JS     — page/main.js bundled into one minified IIFE (inline script)
-//   MERMAID_JS  — mermaid's own browser build, served at
-//                 /plugin-api/v1/project-planner/mermaid.js and loaded only
-//                 when a slide carries a diagram
+//   PAGE_JS          — page/main.js bundled into one minified IIFE (inline
+//                      script)
+//   MERMAID_DATA_JS  — `window.__plannerMermaidDeflated = "<base64>"`:
+//                      mermaid's own browser build, raw-DEFLATE-compressed;
+//                      served at /plugin-api/v1/project-planner/mermaid.js
+//                      and inflated by the page (DecompressionStream) only
+//                      when a slide carries a diagram
+//
+// Why compressed: the QuickJS component is a pre-initialised snapshot of the
+// engine's heap, and an embedded string costs about four times its length
+// there (the module source, the string itself, the parser's freed buffers).
+// Mermaid as published (3.5 MB) made the component 21.6 MB; deflated and
+// base64-encoded (1.3 MB) it adds about 5 MB. Inflating inside the
+// component instead took about 7 s per instance (QuickJS interprets the
+// inflater), so the browser does it. Measurements:
+// design/plugin-runtime/port-notes/project-planner.md.
 import { build } from "esbuild";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { deflateRawSync } from "node:zlib";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
@@ -37,10 +50,11 @@ while (packageName(path.join(dir, "package.json")) !== "mermaid") {
   if (up === dir) throw new Error("mermaid package not found");
   dir = up;
 }
-// Served as published. It adds about 16 MB to the component (QuickJS keeps the
-// 3.5 MB source and its string in the snapshot); an ASCII-only re-emit was
-// measured and made no difference.
-const mermaidJs = readFileSync(path.join(dir, "dist/mermaid.min.js"), "utf8");
+const mermaidJs = readFileSync(path.join(dir, "dist/mermaid.min.js"));
+const mermaidDataJs =
+  "window.__plannerMermaidDeflated=" +
+  JSON.stringify(deflateRawSync(mermaidJs, { level: 9 }).toString("base64")) +
+  ";\n";
 
 mkdirSync(path.join(root, "src/generated"), { recursive: true });
 writeFileSync(
@@ -49,8 +63,8 @@ writeFileSync(
     "export const PAGE_JS: string = " +
     JSON.stringify(pageJs) +
     ";\n" +
-    "export const MERMAID_JS: string = " +
-    JSON.stringify(mermaidJs) +
+    "export const MERMAID_DATA_JS: string = " +
+    JSON.stringify(mermaidDataJs) +
     ";\n",
 );
 
