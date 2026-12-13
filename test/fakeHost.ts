@@ -1,45 +1,85 @@
-// A stand-in for the Extism host boundary (same shape as graphify's), so the
-// tests can drive real plugin code paths (`Host.getFunctions()` + `Memory`).
-// Importing this module installs the fake; each test then declares only the
-// host functions it cares about.
+// Fake Peckboard host functions for the tests, installed through the SDK's
+// `setHostFunctionsForTesting`, so the tests drive the real plugin code
+// paths (`hostCall` → host function → JSON reply). Importing this module
+// installs the fake; each test then declares only the host functions it
+// cares about. Calls are logged under their `peckboard_*` names.
+//
+// A handler may throw a string (for example `"denied: …"`) to simulate a
+// refusal by the capability guard; an undeclared function answers `{}`.
 
-const memory = new Map<bigint, string>();
-let nextOffset = 1n;
+import { setHostFunctionsForTesting } from "peckboard-plugin-sdk";
+
+/// Every host function this plugin's capabilities give it (manifest.json),
+/// plus the always-allowed `caller_scope`.
+export const HOST_FUNCTIONS = [
+  "store_put",
+  "store_get",
+  "store_list",
+  "store_delete",
+  "store_put_if_absent",
+  "caller_scope",
+  "list_models",
+  "create_session",
+  "session_meta_set",
+  "set_session_system_prompt",
+  "dispatch_capture",
+  "resume_session",
+  "deliver_message",
+  "get_session",
+  "list_sessions",
+  "list_sessions_brief",
+  "session_events",
+  "read_session_events",
+  "list_all_sessions",
+  "interrupt_session",
+  "terminate_agent",
+  "clear_session",
+  "set_session_model",
+  "send_message",
+  "list_project_files",
+  "read_file",
+  "read_file_base64",
+  "write_file",
+];
 
 /// Every host call the code under test made, in order.
 export const hostCalls: { name: string; input: any }[] = [];
 
 let handlers: Record<string, (input: any) => unknown> = {};
 
-function alloc(text: string): bigint {
-  const offset = nextOffset++;
-  memory.set(offset, text);
-  return offset;
+function install(names: string[]): void {
+  const table: Record<string, (input: string) => string> = {};
+  for (const bare of names) {
+    const name = `peckboard_${bare}`;
+    table[bare] = (raw: string) => {
+      const input = JSON.parse(raw || "{}");
+      hostCalls.push({ name, input });
+      const h = handlers[name];
+      return JSON.stringify(h ? (h(input) ?? {}) : {});
+    };
+  }
+  setHostFunctionsForTesting(table);
 }
 
-(globalThis as any).Memory = {
-  fromString: (s: string) => ({ offset: alloc(s) }),
-  find: (offset: bigint) => ({ readString: () => memory.get(offset) ?? "" }),
-};
-
-(globalThis as any).Host = {
-  getFunctions: () =>
-    new Proxy(
-      {},
-      {
-        get: (_target, name: string) => (offset: bigint) => {
-          const input = JSON.parse(memory.get(offset) ?? "{}");
-          hostCalls.push({ name, input });
-          return alloc(JSON.stringify(handlers[name] ? handlers[name](input) : {}));
-        },
-      },
-    ),
-};
+install(HOST_FUNCTIONS);
 
 /// Replace the declared host functions and clear the call log.
-export function setHandlers(next: Record<string, (input: any) => unknown>): void {
+export function setHandlers(
+  next: Record<string, (input: any) => unknown>,
+): void {
   handlers = next;
   hostCalls.length = 0;
+}
+
+/// Install only `names` (as if the manifest requested less): any other call
+/// fails in the SDK with "not available".
+export function restrictHostFunctions(names: string[]): void {
+  install(names);
+}
+
+/// Reinstall the full table (undo `restrictHostFunctions`).
+export function resetHostFunctions(): void {
+  install(HOST_FUNCTIONS);
 }
 
 /// Host functions for the plugin document store, backed by a plain object.

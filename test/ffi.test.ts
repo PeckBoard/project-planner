@@ -3,42 +3,65 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// The extism-js compiler only imports host functions declared in
-// src/index.d.ts. A host call whose name is missing there compiles fine and
-// then throws at runtime inside the wasm — silently, because callers tend to
-// swallow it as a graceful degrade. Guard the declaration list against the
+// The component build imports only the host functions of the capabilities
+// manifest.json requests. A call to a function outside them compiles fine
+// and then fails at runtime ("not available") — silently, where callers
+// swallow it as a graceful degrade. Guard the capability list against the
 // calls actually made in src/.
 
-const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SRC = path.join(ROOT, "src");
 
-function declaredHostFns(): Set<string> {
-  const dts = readFileSync(path.join(SRC, "index.d.ts"), "utf8");
-  const block = dts.match(/declare module "extism:host"[\s\S]*?\{([\s\S]*)\}/);
-  const names = new Set<string>();
-  for (const m of (block ? block[1] : "").matchAll(/^\s*([A-Za-z0-9_]+)\s*\(/gm)) {
-    names.add(m[1]);
-  }
-  return names;
-}
+// Host function → capability (plan: "Capability → imports"); null = always
+// allowed.
+const CAPABILITY: Record<string, string | null> = {
+  store_put: "store",
+  store_get: "store",
+  store_list: "store",
+  store_delete: "store",
+  caller_scope: null,
+  log: null,
+  list_models: "models",
+  create_session: "sessions-write",
+  dispatch_capture: "sessions-write",
+  set_session_system_prompt: "sessions-write",
+  session_events: "sessions-read",
+  list_sessions_brief: "sessions-read",
+  read_file: "files-read",
+  list_project_files: "files-read",
+  write_file: "files-write",
+};
 
 function calledHostFns(): Set<string> {
   const names = new Set<string>();
   for (const file of readdirSync(SRC)) {
-    if (!file.endsWith(".ts") || file.endsWith(".d.ts")) continue;
+    if (!file.endsWith(".ts")) continue;
     const src = readFileSync(path.join(SRC, file), "utf8");
-    for (const m of src.matchAll(/hostCall\(\s*"([A-Za-z0-9_]+)"/g)) {
+    for (const m of src.matchAll(
+      /hostCall\(\s*"(?:peckboard_)?([A-Za-z0-9_]+)"/g,
+    )) {
       names.add(m[1]);
     }
   }
   return names;
 }
 
-describe("wasm FFI declarations", () => {
-  it("declares every host function the plugin calls", () => {
-    const declared = declaredHostFns();
+describe("host functions and capabilities", () => {
+  it("requests the capability of every host function the plugin calls", () => {
+    const manifest = JSON.parse(
+      readFileSync(path.join(ROOT, "manifest.json"), "utf8"),
+    );
     const called = calledHostFns();
     expect(called.size).toBeGreaterThan(0);
-    const missing = [...called].filter((n) => !declared.has(n));
-    expect(missing, `undeclared in src/index.d.ts: ${missing.join(", ")}`).toEqual([]);
+    const unknown = [...called].filter((n) => !(n in CAPABILITY));
+    expect(unknown, `add to CAPABILITY: ${unknown.join(", ")}`).toEqual([]);
+    const missing = [...called].filter((n) => {
+      const cap = CAPABILITY[n];
+      return cap !== null && !manifest.capabilities.includes(cap);
+    });
+    expect(
+      missing,
+      `capability not requested for: ${missing.join(", ")}`,
+    ).toEqual([]);
   });
 });

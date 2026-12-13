@@ -1,8 +1,13 @@
-// The served slideshow page: a static HTML shell that mounts the stage-1
-// esbuild bundle of page/main.js (see esbuild.js — the bundle arrives as a
-// JSON-escaped string constant, so page source may use backticks freely).
+// The served slideshow page: a static HTML shell that mounts the esbuild
+// bundle of page/main.js (see scripts/build-page.mjs — the bundle arrives as
+// a JSON-escaped string constant, so page source may use backticks freely),
+// and mermaid's browser build, which the page loads from this plugin's own
+// route when a slide carries a diagram. Peckboard's plugin-page CSP allows
+// only same-origin loads, so no asset comes from a CDN.
 
-import { PAGE_JS } from "./generated/pageBundle";
+import { MERMAID_JS, PAGE_JS } from "./generated/pageBundle";
+
+export { MERMAID_JS };
 
 export const PAGE: string =
   "<!doctype html>\n" +

@@ -3,3 +3,4 @@ dist/
 .demo/
 src/generated/
 .tmp/
+.peck-build/

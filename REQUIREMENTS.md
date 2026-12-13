@@ -144,8 +144,8 @@ Non-goals until the above works: diagrams polish, multi-folder interviews, per-r
 - Root definition path is always `PROJECT_DEFINITION.md` at the repo root; sections under `project-definition/` (`src/sections.ts`).
 - Tools only from the interview session (`plannerStateFor`).
 - Page is sandboxed: parent-proxied fetch, `textContent` for agent strings, no `innerHTML` for model output. Definition preview may use the existing escape-first markdown helper (`page/md.js`).
-- Host functions used today stay lazy (inside functions) so vitest can load modules without Extism (`src/host.ts`).
-- `dist/` is gitignored; ship via `./build.sh` → `dist/plugin.wasm`, copy to `<data-dir>/plugins/project-planner.wasm`, operator re-approves if permissions/hooks change.
+- Host functions used today stay lazy (inside functions) so vitest can load modules without a plugin host (`src/host.ts`; tests install fakes with the SDK's `setHostFunctionsForTesting`).
+- `dist/` is gitignored; `npm run build` → `dist/project-planner.wasm` (a component, Peckboard plugin SDK); install through the registry; the operator grants again if capabilities change.
 - Peckboard migrations: this plugin must not require host schema changes. If you need a host fix (MCP allowlist, temp-session listing), call it out as a Peckboard PR with this plugin depending on it.
 
 ---
@@ -178,8 +178,8 @@ Do not invent a second channel (parsing `agent-text` events). Slim events have n
 | `src/planner.ts` | State, start/answer/reset, watchdog, five tools |
 | `src/lib.ts` | Hook dispatch → tools |
 | `src/http.ts` | `GET` page, `GET state`, `POST start/answer/reset` |
-| `src/host.ts` | Extism host FFI |
-| `src/manifest.ts` | Hooks, permissions, MCP tool schemas, page items |
+| `src/host.ts` | Host functions through the plugin SDK |
+| `manifest.json` | Capabilities, hooks, MCP tool schemas, routes, page item |
 | `page/main.js` | Slideshow |
 | `test/planner.test.ts` | State machine (fake host) |
 | `test/prompt.test.ts` | Contract strings |
@@ -190,7 +190,7 @@ Do not invent a second channel (parsing `agent-text` events). Slim events have n
 ## 8. Definition Of Done
 
 1. `npm test` in this repo passes (updated for ask-first / server-side seed).
-2. `./build.sh` produces `dist/plugin.wasm`.
+2. `npm run build` produces `dist/project-planner.wasm`.
 3. Against a **tmp** Peckboard with this wasm approved, using a tool-using mock **or** a real Claude/Grok account:
    - Begin → first **purpose** slide appears (not the fail screen).
    - Answer → file on disk has that requirement → second slide appears.

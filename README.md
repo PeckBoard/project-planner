@@ -90,22 +90,36 @@ The session's system prompt (`src/prompt.ts`) pins:
 
 ## Surfaces
 
-- A repo-scoped `folder_items` page (never a global `sidebar_items` entry — a
-  global page carries no scope header, and every route here is folder-scoped).
-- `ui_routes`: `GET repos`, `GET state`, `POST start`, `POST answer`,
-  `POST reset` under `/api/plugin-ui/project-planner/`.
-- Diagrams: the slide's optional mermaid source renders via CDN mermaid when
-  reachable and falls back to a styled text block offline.
+- A repo-scoped `folder` page item in `manifest.json` (never a global
+  `sidebar` item — a global page carries no scope header, and every route
+  here is folder-scoped).
+- Authed routes: `GET repos`, `GET state`, `POST start`, `POST answer`,
+  `POST back`, `POST reset` under `/api/plugin-ui/project-planner/`.
+- Diagrams: the slide's optional mermaid source renders with mermaid's
+  browser build, bundled into the component and served at
+  `/plugin-api/v1/project-planner/mermaid.js` (Peckboard's plugin-page CSP
+  allows only same-origin loads); a styled text block shows until it loads.
+
+## Capabilities
+
+`manifest.json` requests `store`, `models`, `sessions-read`,
+`sessions-write`, `sessions-control` (the per-batch `clear_first` context
+reset), `files-read`, `files-write` and `user-authority`. No network, no
+settings.
 
 ## Build
 
+A WebAssembly component built with the Peckboard plugin SDK
+(`peckboard-plugin-sdk`, QuickJS backend). `peck-plugin` must be on `PATH`
+or named by `PECK_PLUGIN`.
+
 ```bash
-./build.sh          # → dist/plugin.wasm (needs extism-js + node)
-npm test            # vitest: manifest, contract, state machine, split layout, ffi, markdown
+npm ci              # also generates src/generated/pageBundle.ts (prepare)
+npm test            # vitest: manifest, contract, state machine, split layout, capabilities, component
+npm run build       # → dist/project-planner.wasm
 ```
 
-Install by staging `dist/plugin.wasm` (or via the registry once published)
-and approving the hooks + permissions in Settings → Plugins. E2e coverage
-lives in `web/e2e/tests/project-planner.spec.ts`. Pushing a new
-`package.json` version to `main` publishes `project-planner.wasm` on release
-`v<version>` (`.github/workflows/release.yml`).
+Install through the Peckboard plugin registry and grant the capabilities in
+Settings → Plugins. E2e coverage lives in `web/e2e/tests/project-planner.spec.ts`.
+`.github/workflows/release.yml` builds the component with the SDK's reusable
+workflow on pushes to `component-port` and on `v<version>` tags (release).

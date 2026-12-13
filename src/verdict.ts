@@ -1,5 +1,5 @@
 // Shared response helpers: verdict envelopes and small HTTP wrappers. Pure —
-// safe to import under vitest without an Extism runtime. Same shapes as the
+// safe to import under vitest without a plugin host. Same shapes as the
 // other first-party plugins (see graphify/src/verdict.ts).
 
 /// A `Verdict::Skip` — this plugin has no opinion, pass through unchanged.
@@ -36,6 +36,19 @@ export function htmlResponse(status: number, body: string): string {
     payload: {
       status,
       headers: { "content-type": "text/html; charset=utf-8" },
+      body,
+    },
+  });
+}
+
+/// Wrap a static text asset (script, stylesheet) as a `Verdict::Allow` HTTP
+/// response.
+export function textResponse(status: number, contentType: string, body: string): string {
+  return JSON.stringify({
+    verdict: "allow",
+    payload: {
+      status,
+      headers: { "content-type": contentType, "cache-control": "max-age=3600" },
       body,
     },
   });

@@ -6,11 +6,12 @@
 // REPO-scoped: every route (except the repo listing) carries a `repo`,
 // the folder-relative path of a git repo ('.' = the folder root).
 
-import { htmlResponse, jsonResponse, errMsg } from "./verdict";
-import { PAGE } from "./page";
+import { htmlResponse, jsonResponse, errMsg, textResponse } from "./verdict";
+import { MERMAID_JS, PAGE } from "./page";
 import { answer, back, pageState, repoList, requireFolder, reset, start } from "./planner";
 
 const PAGE_PATH = "/plugin-api/v1/project-planner";
+const MERMAID_PATH = `${PAGE_PATH}/mermaid.js`;
 const API = "/api/plugin-ui/project-planner";
 
 function up(v: unknown): string {
@@ -44,10 +45,14 @@ export function queryParam(query: string, name: string): string | undefined {
   return undefined;
 }
 
-/// Serve the slideshow page (a folder, project, or session item opens this).
+/// Serve the slideshow page (the repo browser's per-repo item opens this) and
+/// the bundled mermaid build the page loads for diagrams.
 export function serveHttp(payload: any): string {
   if (up(payload?.method) === "GET" && str(payload?.path) === PAGE_PATH) {
     return htmlResponse(200, PAGE);
+  }
+  if (up(payload?.method) === "GET" && str(payload?.path) === MERMAID_PATH) {
+    return textResponse(200, "text/javascript; charset=utf-8", MERMAID_JS);
   }
   return htmlResponse(404, "<!doctype html><title>Not found</title><p>Not found.</p>");
 }

@@ -91,7 +91,9 @@ const ICON_CLIPBOARD =
   '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>';
 const ICON_CHECK = '<path d="M20 6 9 17l-5-5"/>';
 
-// ── mermaid (best effort, CDN; styled text fallback offline) ─────────────────
+// ── mermaid (best effort, served by this plugin; styled text fallback) ───────
+// Peckboard's plugin-page CSP allows only same-origin loads, so mermaid's
+// browser build is bundled into the plugin and served next to the page.
 
 let mermaidState = "unloaded"; // unloaded | loading | ready | failed
 const mermaidWaiters = [];
@@ -102,7 +104,7 @@ function withMermaid(cb) {
   if (mermaidState === "loading") return;
   mermaidState = "loading";
   const s = document.createElement("script");
-  s.src = "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js";
+  s.src = "/plugin-api/v1/project-planner/mermaid.js";
   s.onload = () => {
     try {
       window.mermaid.initialize({
